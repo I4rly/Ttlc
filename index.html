@@ -1,162 +1,119 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Perto</title>
+<title>Quatro em Linha</title>
+<meta name="claude:search" content="Jogo de tabuleiro em português para jogar contra o computador. Você e o computador soltam peças em colunas e vence quem ligar quatro seguidas na horizontal, vertical ou diagonal. Tem três níveis de dificuldade e placar. Visual em tons de verde-azulado com peças coral e amarelas. Parecido com o clássico Ligue 4.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap">
 <style>
-:root{--bg:#eef1fb;--fg:#1c2142;--btn:#3b46c4;--live:#c4304a;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#141833;--fg:#eceefd;--btn:#5661de;--live:#d8445d}}
-body{margin:0;min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:20px;padding:24px;box-sizing:border-box;background:var(--bg);color:var(--fg);font:18px/1.5 system-ui,sans-serif;text-align:center}
-body.live{background:var(--live);color:#fff}
-h1{margin:0;font-size:2rem}
-p{margin:0;max-width:32ch}
-button{font:inherit;font-weight:600;border:0;border-radius:99px;padding:16px 32px;background:var(--btn);color:#fff;cursor:pointer}
-.sec{background:none;color:inherit;border:1px solid currentColor;font-size:.9rem;padding:10px 20px}
-[hidden]{display:none}
-video,img{width:100%;max-width:320px;border-radius:12px}
+:root{--bg:#E8F1F2;--ink:#0F2A33;--mut:#4A6670;--board:#13505B;--hole:#E8F1F2;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0B1D23;--ink:#E6F2F4;--mut:#9DB8C0;--hole:#0B1D23;--on:#0B1D23;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0B1D23;--ink:#E6F2F4;--mut:#9DB8C0;--hole:#0B1D23;--on:#0B1D23;color-scheme:dark}
+*{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.4 "Fredoka",system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:560px;margin:0 auto;padding:20px 16px 32px;text-align:center}
+h1{font-size:34px;font-weight:600;margin:0 0 4px;letter-spacing:-.01em}
+.sub{margin:0 0 16px;color:var(--mut);font-size:15px}
+.tools{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap}
+select,.btn{font:inherit;min-height:44px;border-radius:10px;padding:8px 14px}
+select{background:var(--bg);color:var(--ink);border:2px solid var(--ink)}
+.btn{background:var(--ink);color:var(--on);border:0;font-weight:600;cursor:pointer}
+select:focus-visible,.btn:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.st{font-size:21px;font-weight:600;min-height:32px;margin:16px 0 4px}
+.board{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;background:var(--board);padding:10px;border-radius:18px;width:min(100%,520px);margin:8px auto}
+.col{display:grid;grid-template-rows:repeat(6,1fr);gap:6px;background:none;border:0;padding:0;cursor:pointer;border-radius:10px}
+.col:disabled{cursor:default}
+.col:not(:disabled):hover{background:rgba(255,255,255,.1)}
+.col:focus-visible{outline:3px solid #fff;outline-offset:1px}
+.cell{display:block;aspect-ratio:1;border-radius:50%;background:var(--hole);box-shadow:inset 0 3px 5px rgba(0,0,0,.35)}
+.cell.p1{background:#FF6B57;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.cell.p2{background:radial-gradient(circle,#FFC93C 0 50%,#E9A800 52% 62%,#FFC93C 64%);box-shadow:inset 0 -3px 0 rgba(0,0,0,.15)}
+.cell.win{box-shadow:0 0 0 3px #fff}
+.score{display:flex;justify-content:center;gap:20px;margin-top:12px;font-size:16px;flex-wrap:wrap}
+.score i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+@keyframes drop{from{transform:translateY(-420%);opacity:.3}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:no-preference){.cell.new{animation:drop .35s ease-in}}
 </style>
 </head>
 <body>
-<h1 id="titulo">Perto</h1>
-<p id="status" role="status"></p>
-<button id="principal"></button>
-<button id="foto" hidden>Tirar foto</button>
-<video id="camera" autoplay muted playsinline hidden></video>
-<img id="imagem" alt="Última foto tirada" hidden>
-<button id="enviar" class="sec" hidden>Enviar link para ela</button>
-<button id="novo" class="sec" hidden>Criar novo link (cancela o antigo)</button>
-<audio id="som" autoplay playsinline controls hidden></audio>
-
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<main class="wrap">
+  <h1>Quatro em Linha</h1>
+  <p class="sub">Ligue quatro peças seguidas na horizontal, vertical ou diagonal.</p>
+  <div class="tools">
+    <label>Dificuldade <select id="lv"><option value="2">Fácil</option><option value="4" selected>Médio</option><option value="6">Difícil</option></select></label>
+    <button class="btn" id="nw">Novo jogo</button>
+  </div>
+  <div class="st" id="st" role="status" aria-live="polite"></div>
+  <div class="board" id="bd"></div>
+  <div class="score" id="sc"></div>
+</main>
 <script>
-const $ = id => document.getElementById(id);
-const convidado = new URLSearchParams(location.hash.slice(1)).get('ouvir');
-let peer, stream, chamada, ligado = false;
-
-const texto = t => $('status').textContent = t;
-
-function codigo(renovar) {
-  let c = renovar ? null : localStorage.getItem('perto-id');
-  if (!c) {
-    c = 'perto-' + Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
-    localStorage.setItem('perto-id', c);
-  }
-  return c;
+const $=s=>document.querySelector(s);
+const W=[];
+for(let r=0;r<6;r++)for(let c=0;c<7;c++)for(const [dr,dc] of [[0,1],[1,0],[1,1],[1,-1]]){const er=r+3*dr,ec=c+3*dc;if(er<6&&ec>=0&&ec<7)W.push([0,1,2,3].map(k=>(r+k*dr)*7+c+k*dc))}
+const ORD=[3,2,4,1,5,0,6];
+let b,turn,over,last,win,fc=3,act=false,first=1,sc={w:0,l:0,d:0};
+try{const r=localStorage.getItem('q4');if(r)sc=Object.assign(sc,JSON.parse(r))}catch(e){}
+const saveSc=()=>{try{localStorage.setItem('q4',JSON.stringify(sc))}catch(e){}};
+const low=(b,c)=>{for(let r=5;r>=0;r--)if(!b[r*7+c])return r;return -1};
+function winner(b){for(const w of W){const v=b[w[0]];if(v&&v===b[w[1]]&&v===b[w[2]]&&v===b[w[3]])return {p:v,w}}return null}
+function ev(b){
+  let s=0;
+  for(const w of W){let a=0,h=0;for(const i of w){if(b[i]===2)a++;else if(b[i]===1)h++}
+    if(!h)s+=a===3?5:a===2?2:0;
+    if(!a)s-=h===3?6:h===2?2:0}
+  for(let r=0;r<6;r++)if(b[r*7+3]===2)s+=3;
+  return s;
 }
-
-function desligar(msg) {
-  ligado = false;
-  peer?.destroy();
-  stream?.getTracks().forEach(t => t.stop());
-  chamada = null;
-  $('foto').hidden = $('imagem').hidden = $('camera').hidden = true;
-  $('imagem').removeAttribute('src');
-  $('camera').srcObject = null;
-  $('som').srcObject = null;
-  $('som').hidden = true;
-  document.body.classList.remove('live');
-  $('principal').textContent = convidado ? 'Ouvir' : 'Ficar disponível';
-  $('enviar').hidden = true;
-  $('novo').hidden = !!convidado;
-  texto(msg);
+function mm(b,d,al,be,mx){
+  const w=winner(b);
+  if(w)return w.p===2?100000+d:-100000-d;
+  if(b.every(x=>x))return 0;
+  if(d===0)return ev(b);
+  let best=mx?-Infinity:Infinity;
+  for(const c of ORD){const r=low(b,c);if(r<0)continue;
+    b[r*7+c]=mx?2:1;
+    const v=mm(b,d-1,al,be,!mx);
+    b[r*7+c]=0;
+    if(mx){best=Math.max(best,v);al=Math.max(al,v)}else{best=Math.min(best,v);be=Math.min(be,v)}
+    if(al>=be)break}
+  return best;
 }
-
-function fimDaEscuta() {
-  chamada = null;
-  stream.getAudioTracks()[0].enabled = false;
-  document.body.classList.remove('live');
-  texto('Disponível. Ninguém está ouvindo. Deixe esta tela aberta.');
+function pick(){
+  const lv=+$('#lv').value,ok=ORD.filter(c=>low(b,c)>=0);
+  if(lv===2&&Math.random()<.3)return ok[Math.floor(Math.random()*ok.length)];
+  let bs=-Infinity,list=[];
+  for(const c of ok){const r=low(b,c);b[r*7+c]=2;const v=mm(b,lv-1,-Infinity,Infinity,false);b[r*7+c]=0;
+    if(v>bs){bs=v;list=[c]}else if(v===bs)list.push(c)}
+  return list[Math.floor(Math.random()*list.length)];
 }
-
-// Seu celular: só transmite enquanto você estiver disponível
-async function disponivel() {
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: 'user', width: 640 } }); }
-  catch { return desligar('Permita o microfone e a câmera nos ajustes do navegador e tente de novo.'); }
-  stream.getAudioTracks()[0].enabled = false;
-  $('camera').srcObject = stream;
-  $('camera').hidden = false;
-  navigator.wakeLock?.request('screen').catch(() => {});
-  peer = new Peer(codigo());
-  peer.on('open', () => { fimDaEscuta(); $('enviar').hidden = false; });
-  peer.on('connection', con => con.on('open', () => {
-    const chave = con.metadata?.chave, dela = localStorage.getItem('perto-ela');
-    if (!chave || (dela && chave !== dela)) return con.close();
-    if (!dela) {
-      if (!confirm('Um celular quer se conectar. É o dela?')) return con.close();
-      localStorage.setItem('perto-ela', chave);
-    }
-    chamada?.close();
-    stream.getAudioTracks()[0].enabled = true;
-    const atual = chamada = peer.call(con.peer, new MediaStream(stream.getAudioTracks()));
-    con.on('data', d => {
-      const v = $('camera');
-      if (d !== 'foto' || chamada !== atual || !v.videoWidth) return;
-      const tela = document.createElement('canvas');
-      tela.width = v.videoWidth;
-      tela.height = v.videoHeight;
-      tela.getContext('2d').drawImage(v, 0, 0);
-      const img = tela.toDataURL('image/jpeg', 0.7);
-      con.send(img);
-      $('imagem').src = img;
-      $('imagem').hidden = false;
-      texto('Ela tirou uma foto às ' + new Date().toLocaleTimeString('pt-BR') + '. Ainda está ouvindo.');
-      navigator.vibrate?.(300);
-    });
-    document.body.classList.add('live');
-    texto('Ela está ouvindo seu microfone agora.');
-    navigator.vibrate?.(300);
-    const fim = () => { if (chamada === atual) { atual.close(); fimDaEscuta(); } };
-    con.on('close', fim);
-    atual.on('close', fim);
-  }));
-  peer.on('error', () => desligar('A conexão caiu. Toque para tentar de novo.'));
-  $('principal').textContent = 'Desligar';
-  $('novo').hidden = true;
-  texto('Conectando…');
+function think(){setTimeout(()=>{if(!over)play(pick(),2)},450)}
+function play(c,p){
+  const r=low(b,c);if(r<0)return;
+  b[r*7+c]=p;last=r*7+c;
+  const w=winner(b);
+  if(w){over=true;win=w.w;if(p===1)sc.w++;else sc.l++;saveSc()}
+  else if(b.every(x=>x)){over=true;sc.d++;saveSc()}
+  else turn=3-p;
+  render();
+  if(!over&&turn===2)think();
 }
-
-// Celular dela
-function ouvir() {
-  $('som').play().catch(() => {});
-  peer = new Peer();
-  peer.on('open', () => {
-    let chave = localStorage.getItem('perto-chave');
-    if (!chave) localStorage.setItem('perto-chave', chave = crypto.randomUUID());
-    const con = peer.connect(convidado, { metadata: { chave } });
-    con.on('close', () => desligar('Ele encerrou.'));
-    con.on('open', () => { $('foto').hidden = false; });
-    con.on('data', img => { $('imagem').src = img; $('imagem').hidden = false; });
-    $('foto').onclick = () => con.send('foto');
-  });
-  peer.on('call', c => {
-    c.answer();
-    c.on('stream', s => {
-      $('som').srcObject = s;
-      $('som').hidden = false;
-      $('som').play().catch(() => texto('Toque no play para ouvir.'));
-      texto('Ouvindo.');
-    });
-    c.on('close', () => desligar('Ele encerrou.'));
-  });
-  peer.on('error', () => desligar('Ele não está disponível ou a rede bloqueou a conexão.'));
-  $('principal').textContent = 'Parar';
-  texto('Conectando…');
+function render(){
+  $('#bd').innerHTML=[0,1,2,3,4,5,6].map(c=>`<button class="col" data-c="${c}" aria-label="Coluna ${c+1}"${over||turn!==1||low(b,c)<0?' disabled':''}>${[0,1,2,3,4,5].map(r=>{const i=r*7+c,v=b[i];return `<span class="cell${v?' p'+v:''}${i===last?' new':''}${win.includes(i)?' win':''}"></span>`}).join('')}</button>`).join('');
+  const w=winner(b);
+  $('#st').textContent=over?(w?(w.p===1?'Você venceu! Parabéns!':'O computador venceu. Tente de novo!'):'Empate!'):(turn===1?'Sua vez: escolha uma coluna':'O computador está pensando…');
+  $('#sc').innerHTML=`<span><i style="background:#FF6B57"></i>Você ${sc.w}</span><span>Empates ${sc.d}</span><span><i style="background:#FFC93C"></i>Computador ${sc.l}</span>`;
+  if(act&&turn===1&&!over){const el=$('#bd').children[fc];if(el)el.focus({preventScroll:true})}
 }
-
-$('principal').onclick = () => {
-  if (ligado) return desligar(convidado ? 'Você parou de ouvir.' : 'Desligado. Ninguém pode ouvir.');
-  ligado = true;
-  convidado ? ouvir() : disponivel();
-};
-$('enviar').onclick = () => {
-  const url = location.href.split('#')[0] + '#ouvir=' + codigo();
-  if (navigator.share) navigator.share({ url }).catch(() => {});
-  else navigator.clipboard.writeText(url).then(() => alert('Link copiado'));
-};
-$('novo').onclick = () => { codigo(true); localStorage.removeItem('perto-ela'); texto('Link novo criado. O antigo não funciona mais.'); };
-
-desligar(convidado ? 'Toque para ouvir quando ele estiver disponível.' : 'Desligado. Ninguém pode ouvir.');
+function start(){b=Array(42).fill(0);turn=first;over=false;last=-1;win=[];first=3-first;render();if(turn===2)think()}
+$('#bd').addEventListener('click',e=>{
+  const k=e.target.closest('.col');if(!k||over||turn!==1)return;
+  act=true;fc=+k.dataset.c;play(fc,1);
+});
+$('#nw').addEventListener('click',start);
+start();
 </script>
 </body>
 </html>
