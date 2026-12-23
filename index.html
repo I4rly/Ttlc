@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perto</title>
+<style>
+:root{--bg:#eef1fb;--fg:#1c2142;--btn:#3b46c4;--live:#c4304a;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#141833;--fg:#eceefd;--btn:#5661de;--live:#d8445d}}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:20px;padding:24px;box-sizing:border-box;background:var(--bg);color:var(--fg);font:18px/1.5 system-ui,sans-serif;text-align:center}
+body.live{background:var(--live);color:#fff}
+h1{margin:0;font-size:2rem}
+p{margin:0;max-width:32ch}
+button{font:inherit;font-weight:600;border:0;border-radius:99px;padding:16px 32px;background:var(--btn);color:#fff;cursor:pointer}
+.sec{background:none;color:inherit;border:1px solid currentColor;font-size:.9rem;padding:10px 20px}
+[hidden]{display:none}
+video,img{width:100%;max-width:320px;border-radius:12px}
+</style>
+</head>
+<body>
+<h1 id="titulo">Perto</h1>
+<p id="status" role="status"></p>
+<button id="principal"></button>
+<button id="foto" hidden>Tirar foto</button>
+<video id="camera" autoplay muted playsinline hidden></video>
+<img id="imagem" alt="Última foto tirada" hidden>
+<button id="enviar" class="sec" hidden>Enviar link para ela</button>
+<button id="novo" class="sec" hidden>Criar novo link (cancela o antigo)</button>
+<audio id="som" autoplay playsinline controls hidden></audio>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const convidado = new URLSearchParams(location.hash.slice(1)).get('ouvir');
+let peer, stream, chamada, ligado = false;
+
+const texto = t => $('status').textContent = t;
+
+function codigo(renovar) {
+  let c = renovar ? null : localStorage.getItem('perto-id');
+  if (!c) {
+    c = 'perto-' + Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem('perto-id', c);
+  }
+  return c;
+}
+
+function desligar(msg) {
+  ligado = false;
+  peer?.destroy();
+  stream?.getTracks().forEach(t => t.stop());
+  chamada = null;
+  $('foto').hidden = $('imagem').hidden = $('camera').hidden = true;
+  $('imagem').removeAttribute('src');
+  $('camera').srcObject = null;
+  $('som').srcObject = null;
+  $('som').hidden = true;
+  document.body.classList.remove('live');
+  $('principal').textContent = convidado ? 'Ouvir' : 'Ficar disponível';
+  $('enviar').hidden = true;
+  $('novo').hidden = !!convidado;
+  texto(msg);
+}
+
+function fimDaEscuta() {
+  chamada = null;
+  stream.getAudioTracks()[0].enabled = false;
+  document.body.classList.remove('live');
+  texto('Disponível. Ninguém está ouvindo. Deixe esta tela aberta.');
+}
+
+// Seu celular: só transmite enquanto você estiver disponível
+async function disponivel() {
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: 'user', width: 640 } }); }
+  catch { return desligar('Permita o microfone e a câmera nos ajustes do navegador e tente de novo.'); }
+  stream.getAudioTracks()[0].enabled = false;
+  $('camera').srcObject = stream;
+  $('camera').hidden = false;
+  navigator.wakeLock?.request('screen').catch(() => {});
+  peer = new Peer(codigo());
+  peer.on('open', () => { fimDaEscuta(); $('enviar').hidden = false; });
+  peer.on('connection', con => con.on('open', () => {
+    const chave = con.metadata?.chave, dela = localStorage.getItem('perto-ela');
+    if (!chave || (dela && chave !== dela)) return con.close();
+    if (!dela) {
+      if (!confirm('Um celular quer se conectar. É o dela?')) return con.close();
+      localStorage.setItem('perto-ela', chave);
+    }
+    chamada?.close();
+    stream.getAudioTracks()[0].enabled = true;
+    const atual = chamada = peer.call(con.peer, new MediaStream(stream.getAudioTracks()));
+    con.on('data', d => {
+      const v = $('camera');
+      if (d !== 'foto' || chamada !== atual || !v.videoWidth) return;
+      const tela = document.createElement('canvas');
+      tela.width = v.videoWidth;
+      tela.height = v.videoHeight;
+      tela.getContext('2d').drawImage(v, 0, 0);
+      const img = tela.toDataURL('image/jpeg', 0.7);
+      con.send(img);
+      $('imagem').src = img;
+      $('imagem').hidden = false;
+      texto('Ela tirou uma foto às ' + new Date().toLocaleTimeString('pt-BR') + '. Ainda está ouvindo.');
+      navigator.vibrate?.(300);
+    });
+    document.body.classList.add('live');
+    texto('Ela está ouvindo seu microfone agora.');
+    navigator.vibrate?.(300);
+    const fim = () => { if (chamada === atual) { atual.close(); fimDaEscuta(); } };
+    con.on('close', fim);
+    atual.on('close', fim);
+  }));
+  peer.on('error', () => desligar('A conexão caiu. Toque para tentar de novo.'));
+  $('principal').textContent = 'Desligar';
+  $('novo').hidden = true;
+  texto('Conectando…');
+}
+
+// Celular dela
+function ouvir() {
+  $('som').play().catch(() => {});
+  peer = new Peer();
+  peer.on('open', () => {
+    let chave = localStorage.getItem('perto-chave');
+    if (!chave) localStorage.setItem('perto-chave', chave = crypto.randomUUID());
+    const con = peer.connect(convidado, { metadata: { chave } });
+    con.on('close', () => desligar('Ele encerrou.'));
+    con.on('open', () => { $('foto').hidden = false; });
+    con.on('data', img => { $('imagem').src = img; $('imagem').hidden = false; });
+    $('foto').onclick = () => con.send('foto');
+  });
+  peer.on('call', c => {
+    c.answer();
+    c.on('stream', s => {
+      $('som').srcObject = s;
+      $('som').hidden = false;
+      $('som').play().catch(() => texto('Toque no play para ouvir.'));
+      texto('Ouvindo.');
+    });
+    c.on('close', () => desligar('Ele encerrou.'));
+  });
+  peer.on('error', () => desligar('Ele não está disponível ou a rede bloqueou a conexão.'));
+  $('principal').textContent = 'Parar';
+  texto('Conectando…');
+}
+
+$('principal').onclick = () => {
+  if (ligado) return desligar(convidado ? 'Você parou de ouvir.' : 'Desligado. Ninguém pode ouvir.');
+  ligado = true;
+  convidado ? ouvir() : disponivel();
+};
+$('enviar').onclick = () => {
+  const url = location.href.split('#')[0] + '#ouvir=' + codigo();
+  if (navigator.share) navigator.share({ url }).catch(() => {});
+  else navigator.clipboard.writeText(url).then(() => alert('Link copiado'));
+};
+$('novo').onclick = () => { codigo(true); localStorage.removeItem('perto-ela'); texto('Link novo criado. O antigo não funciona mais.'); };
+
+desligar(convidado ? 'Toque para ouvir quando ele estiver disponível.' : 'Desligado. Ninguém pode ouvir.');
+</script>
+</body>
+</html>
